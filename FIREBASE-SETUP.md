@@ -1,29 +1,61 @@
-# Ploop Firebase setup
+# Ploop — Firebase setup
 
-## Included integration
-- Firebase Authentication (email/password)
-- Firestore-backed accounts, rooms, capsules, canvases and reactions
-- Authenticated cross-device sign-in and live Firestore listeners
-- Username-based friend records with reciprocal friend-list updates
+The prototype picks its storage automatically:
 
-## Before deploying
-1. In Firebase Console, open **Authentication → Settings → Authorized domains** and add the exact GitHub Pages hostname, e.g. `oijwednsl.github.io`.
-2. In **Firestore Database → Rules**, paste the contents of `firestore.rules` and publish.
-3. Confirm Email/Password is enabled in Authentication.
-4. Upload the contents of this folder to the root of the GitHub repository (preserve `img/` and `art.js`).
-5. Open the GitHub Pages URL in a new private/incognito browser window and create a new test account using email, password and username.
+| Where it's opened | Accounts | Data |
+|---|---|---|
+| Your GitHub Pages site (Firebase loads) | Email + password (Firebase Authentication) | Firestore — works on any device, friends anywhere can share rooms |
+| The Claude artifact link | Username only | The artifact's shared test space |
+| Opened with Firebase blocked / offline | Username only | This browser only |
 
-## Important migration note
-Existing username-only accounts in browser localStorage are not Firebase Auth accounts and cannot be securely reused for cross-device login. Create new Firebase-backed accounts (or implement a separate verified migration flow). Existing local demo data remains on the old browser and is not automatically uploaded.
+## Files
 
-## Security notes
-- The Firebase web config in `index.html` is public client configuration, not a server secret.
-- Do not put service-account keys or Admin SDK credentials in this repository.
-- Firestore rules restrict account writes to the signed-in owner, with a narrow exception allowing a user to add/remove their own username in another account's friend list. Room data is limited to room members.
-- Review the rules against your final feature set before inviting real users. In particular, current prototype room members can update room documents; add role-based restrictions before production.
+- `index.html` — the app
+- `firebase-config.js` — your Firebase web config (public client settings, not a secret)
+- `firestore.rules` — security rules to publish in the Firebase console
+- `art.js` — sample zine pages; `stickers.js` — stickers built in as data (so canvases can always be saved)
+- `img/` — sticker images (fallback only)
+
+## One-time setup in the Firebase console (project `ploop-5076e`)
+
+1. **Authentication → Sign-in method:** enable **Email/Password**.
+2. **Authentication → Settings → Authorized domains:** add your Pages host, e.g. `oijwednsl.github.io`.
+3. **Firestore Database → Rules:** paste the whole of `firestore.rules` and click **Publish**.
+   These rules changed from the earlier version in three places:
+   - room membership is checked with `myUsername() in members` (instead of `hasAny`), so the
+     "rooms I'm in" list query is allowed;
+   - a member may **leave** a room (remove only themself); otherwise members can only be added;
+   - capsules, canvases and reactions are read per room (`where('room', '==', id)`), which these rules allow.
+4. **GitHub → Settings → Pages:** deploy from the `main` branch, root folder.
+
+## How accounts work
+
+- **Create account:** email, password, username. The username is reserved by creating
+  `accounts/{username}` (with your `uid`), then the private pointer `users/{uid} → username`.
+  Then the usual onboarding (name, photo, friends) and a demo room with simulated friends.
+- **Sign in:** email + password on any device. "Forgot password?" sends a Firebase reset email.
+- If sign-up stopped half way, signing in again picks up where it left off (or asks for a username).
+- Emails and passwords live only in Firebase Authentication — never in Firestore.
+
+## Data (Firestore collections)
+
+- `users/{uid}` → `{ username }` (private)
+- `accounts/{username}` → `{ uid, username, name, photo, friends[], created }`
+- `rooms/{id}` → name, colours, `members[]`, `owner`, current capsule, ready marks and date votes
+- `capsules/{id}` → a closed capsule: `room`, pages, `openAt`, and per-person `slotBy` / `openedBy`
+- `canvases/{id}` → one memory (the saved canvas image) for a room's capsule
+- `reactions/{id}` → emoji / comment on a zine page
 
 ## Troubleshooting
-- `auth/unauthorized-domain`: add the exact hostname shown in the browser address bar to Authentication → Settings → Authorized domains.
-- `permission-denied`: confirm the rules are published and that the signed-in account has a matching `users/{uid}` mapping document.
-- `auth/operation-not-allowed`: enable Email/Password in Authentication → Sign-in method.
-- Firebase console → Firestore → Data should show `accounts`, `users`, `rooms`, `capsules`, `canvases` and `reactions` after activity.
+
+- `auth/unauthorized-domain` → add the exact host from the address bar to Authorized domains.
+- "Couldn't save that" / `permission-denied` in the console → the rules in the console are not the
+  ones in `firestore.rules` yet; paste and publish them.
+- `auth/operation-not-allowed` → enable Email/Password.
+- Old username-only test accounts (from the Claude link or a browser) are separate and are not moved over.
+
+## Before real users
+
+These rules are fine for a prototype test. Before a public launch, consider: limiting who can add
+members to a room, size limits on canvas images (they're stored as data in Firestore documents,
+max 1 MiB each), and moving images to Cloud Storage.
