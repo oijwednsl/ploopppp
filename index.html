@@ -88,6 +88,14 @@ body.mobile #dev{bottom:auto;top:40px;transform:translateY(-130%)}
 .recent{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .recent button{background:#fff;border-radius:18px;padding:8px 14px;font-weight:600;font-size:15px;min-height:40px;box-shadow:0 2px 4px rgba(0,0,0,.06)}
 
+/* email sign-in */
+.tabs{display:flex;background:rgba(255,255,255,.55);border-radius:22px;padding:4px;margin-bottom:22px}
+.tabs button{flex:1;height:40px;border-radius:18px;font-weight:600;font-size:15px;color:#5b5670}
+.tabs button.on{background:#fff;color:#2a2733;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.fl{display:block;font-size:13px;color:#5b6375;margin:14px 0 2px}
+.err{color:#b8434f;font-size:14px;line-height:1.25;margin:12px 0 0;min-height:18px}
+.linkbtn{color:#5b4fa0;text-decoration:underline;font-size:14px;margin-top:12px}
+
 /* door */
 .doors{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .doors::-webkit-scrollbar{display:none}
@@ -357,6 +365,10 @@ body.mobile #dev{bottom:auto;top:40px;transform:translateY(-130%)}
   <button id="devToggle">Test tools</button>
 </div>
 <input type="file" id="file" accept="image/*" hidden>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
 <script src="art.js"></script>
 <script src="stickers.js"></script>
 <script>
@@ -404,15 +416,35 @@ function LocalStore(key){
 }
 const LOCAL=LocalStore('ploop.db.v2');
 let DB=LOCAL, MODE='local';
+// Firebase (GitHub Pages): the same small interface as the other stores. Nested objects in update() become
+// field paths, so {ready:{cap:{me:true}}} only touches that one key, like the other stores do.
+let AUTH=null,FS=null;
+function FireAdapter(fs){const FP=firebase.firestore.FieldPath;const plain=v=>v&&typeof v==='object'&&!Array.isArray(v);
+  const flat=(o,pre=[],out=[])=>{for(const k of Object.keys(o)){const v=o[k],p=[...pre,k];if(plain(v)&&Object.keys(v).length)flat(v,p,out);else out.push([p,v])}return out};
+  const ws=x=>({id:x.id,exists:x.exists,data:()=>x.data(),metadata:x.metadata});
+  const wq=q=>({docs:q.docs.map(ws),size:q.size,empty:q.empty,docChanges:()=>q.docChanges(),metadata:q.metadata});
+  const er=e=>{const m={'permission-denied':'invalid_argument','invalid-argument':'invalid_argument','not-found':'invalid_argument','resource-exhausted':'quota_exceeded','unavailable':'unavailable','deadline-exceeded':'unavailable'};const x=new Error(e&&e.message||'Firestore error');x.code=m[e&&e.code]||'unavailable';x.fb=e&&e.code;return x};
+  const tryit=async f=>{try{return await f()}catch(e){throw er(e)}};
+  function docRef(path){const r=fs.doc(path);return{id:r.id,path,get:()=>tryit(async()=>ws(await r.get())),set:d=>tryit(()=>r.set(d)),
+    update:d=>tryit(()=>{const pr=flat(d);if(!pr.length)return;const a=[];pr.forEach(([k,v])=>a.push(new FP(...k),v));return r.update(...a)}),
+    delete:()=>tryit(()=>r.delete()),acquire:async()=>({acquired:true}),
+    onSnapshot:(n,e)=>r.onSnapshot(x=>n(ws(x)),x=>{console.warn(x);e&&e(er(x))})}}
+  function q(qq,path){return{path,where:(f,o,v)=>q(qq.where(f,o,v),path),orderBy:(f,d)=>q(qq.orderBy(f,d),path),limit:n=>q(qq.limit(n),path),
+    get:()=>tryit(async()=>wq(await qq.get())),onSnapshot:(n,e)=>qq.onSnapshot(x=>n(wq(x)),x=>{console.warn(x);e&&e(er(x))}),
+    doc:id=>docRef(path+'/'+(id||fs.collection(path).doc().id)),add:async d=>{const r=docRef(path+'/'+fs.collection(path).doc().id);await r.set(d);return r}}}
+  return{doc:docRef,collection:c=>q(fs.collection(c),c)}}
+function initFirebase(){const cfg=window.PLOOP_FIREBASE_CONFIG;if(!window.firebase||!cfg||!cfg.apiKey||!cfg.projectId)return false;
+  try{const app=firebase.apps.length?firebase.app():firebase.initializeApp(cfg);FS=firebase.firestore();try{FS.settings({ignoreUndefinedProperties:true,merge:true})}catch(e){}AUTH=firebase.auth();DB=FireAdapter(FS);MODE='firebase';return true}catch(e){console.error('Firebase init failed',e);return false}}
 async function initStore(){
+  if(initFirebase())return;
   if(typeof window.claude?.use!=='function')return;
   try{const r=await Promise.race([Promise.all([window.claude.use('db'),window.claude.use('user')]),wait(9000).then(()=>null)]);
     if(r&&r[0]){let can=null;try{can=r[1]?await r[1].can('data.write'):null}catch(e){}
       if(can!==false){DB=r[0];MODE='cloud'}else MODE='local-readonly'}}catch(e){}
 }
 function useLocal(why){if(DB===LOCAL)return;DB=LOCAL;MODE='local';modeLabel();if(why)toast(why,3600)}
-const MODE_TXT={cloud:'☁️ Saving to the shared test space — testers can find each other and share rooms','local-readonly':'👀 You can open the shared space but not save to it, so this account lives on this device only. Ask the owner to share the prototype with you as Contributor or Editor.',local:'📱 Saving on this device only (this browser) — only accounts made on this device can be friends'};
-function modeLabel(){$('#mode').textContent=MODE_TXT[MODE]||MODE_TXT.local;$('#wipeBtn').style.display=MODE==='cloud'?'none':'block'}
+const MODE_TXT={firebase:'☁️ Online account — your rooms and capsules are saved in Ploop\'s database and work on any device',cloud:'☁️ Saving to the shared test space — testers can find each other and share rooms','local-readonly':'👀 You can open the shared space but not save to it, so this account lives on this device only. Ask the owner to share the prototype with you as Contributor or Editor.',local:'📱 Saving on this device only (this browser) — only accounts made on this device can be friends'};
+function modeLabel(){$('#mode').textContent=MODE_TXT[MODE]||MODE_TXT.local;$('#wipeBtn').style.display=(MODE==='cloud'||MODE==='firebase')?'none':'block'}
 const gd=async p=>{const s=await DB.doc(p).get();return s.exists?{id:s.id,...s.data()}:null};
 async function W(fn){try{return await fn()}catch(e){if(e&&e.code==='quota_exceeded'){toast('Storage is full — '+(MODE==='cloud'?'the test space can\'t take more':'clear this device in test tools'),4000)}else if(e&&e.code==='unavailable'){await wait(600+Math.random()*600);return await fn()}else{toast('Couldn\'t save that — try again');console.error(e)}throw e}}
 
@@ -459,7 +491,7 @@ function startSubs(){stopSubs();
 }
 function stopSubs(){subs.forEach(u=>u());subs=[];rsubs.forEach(u=>u());rsubs=[];subRoomId=null;capUnsub&&capUnsub();capUnsub=null;capKey=''}
 function subCaps(){const ids=ROOMS.map(r=>r.id).slice(0,30);const key=ids.join(',');if(key===capKey)return;capUnsub&&capUnsub();capUnsub=null;capKey=key;CAPS_ALL=[];if(!ids.length)return;
-  capUnsub=DB.collection('capsules').where('room','in',ids).onSnapshot(s=>{CAPS_ALL=mapDocs(s);changed()},onErr)}
+  const per={};const us=ids.map(id=>DB.collection('capsules').where('room','==',id).onSnapshot(s=>{per[id]=mapDocs(s);CAPS_ALL=Object.values(per).flat();changed()},onErr));capUnsub=()=>us.forEach(u=>u())}
 function subRoom(rid){if(subRoomId===rid)return;rsubs.forEach(u=>u());rsubs=[];subRoomId=rid;CANV=[];RX=[];if(!rid)return;
   rsubs.push(DB.collection('canvases').where('room','==',rid).onSnapshot(s=>{CANV=mapDocs(s);changed()},onErr));
   rsubs.push(DB.collection('reactions').where('room','==',rid).onSnapshot(s=>{RX=mapDocs(s).sort((a,b)=>(a.at||0)-(b.at||0));changed()},onErr));
@@ -470,7 +502,7 @@ function roomWatch(){for(const r of ROOMS){const c=capCur(r);if(lastCap[r.id]&&l
 let chT=0,lastScrollT=0;function changed(){cancelAnimationFrame(chT);chT=requestAnimationFrame(refresh)}
 function refresh(){if(BUSY||!curScreen||!ME)return;const s=curScreen;
   if(['room','capsule','gacha','shelf','zine'].includes(s)&&!room()){show('doors');return}
-  if(s==='doors'){if(Date.now()-lastScrollT<700){clearTimeout(refresh.t);refresh.t=setTimeout(changed,750);return}const dr=$('#dr');const sl=dr?dr.scrollLeft:0;render('doors');const d2=$('#dr');if(d2)d2.scrollLeft=sl}
+  if(s==='doors'){if(Date.now()-lastScrollT<700){clearTimeout(refresh.t);refresh.t=setTimeout(changed,750);return}render('doors');const d2=$('#dr');if(d2)d2.scrollLeft=Math.max(0,ROOMS.findIndex(r=>r.id===CUR))*402}
   else if(s==='room'||s==='shelf'||s==='gacha')render(s);
   else if(s==='capsule'){const el=$('#s-capsule');drawBar(el);drawPot(el)}
   else if(s==='zine'&&zineRedraw)zineRedraw();
@@ -578,7 +610,39 @@ async function choosePhoto(cb){const d=await askPhoto(1200);if(d)framePhoto(d,cb
 /* ---------- sign in & onboarding ---------- */
 VIEWS.load=el=>{el.classList.add('blue');el.innerHTML='<div class="logo" style="top:350px"><b>Ploop</b><p>capture your time together</p></div>'};
 let OB=null;
-VIEWS.signin=el=>{el.classList.add('blue');const recent=(LS.get('ploop.recent',[])||[]).filter(u=>typeof u==='string').slice(0,6);
+let AUTHTAB='in';
+const authMsg=e=>{const c=e&&e.code||'';return({'auth/invalid-credential':'Email or password is wrong.','auth/wrong-password':'Email or password is wrong.','auth/user-not-found':'No account with that email yet — create one.','auth/invalid-email':'That email doesn\'t look right.','auth/email-already-in-use':'That email already has an account — sign in instead.','auth/weak-password':'Use a password with at least 6 characters.','auth/too-many-requests':'Too many tries — wait a minute and try again.','auth/network-request-failed':'No connection — check your internet.','auth/unauthorized-domain':'This website isn\'t allowed in Firebase yet: add it under Authentication → Settings → Authorized domains.','auth/operation-not-allowed':'Email sign-in is turned off in Firebase (Authentication → Sign-in method).'})[c]||('Something went wrong'+(c?` (${c})`:'')+'.')};
+VIEWS.fbsignin=el=>{el.classList.add('blue');const up=AUTHTAB==='up';
+  el.innerHTML=`<div class="logo" style="top:110px"><b>Ploop</b><p>capture your time together</p></div><form class="ob" id="af" style="padding-top:290px" novalidate><div class="tabs"><button type="button" data-t="in" class="${up?'':'on'}">Sign in</button><button type="button" data-t="up" class="${up?'on':''}">Create account</button></div>
+  <label class="fl" for="em">Email</label><input class="field" id="em" type="email" autocomplete="email" autocapitalize="off" spellcheck="false" required>
+  <label class="fl" for="pw">Password</label><input class="field" id="pw" type="password" autocomplete="${up?'new-password':'current-password'}" minlength="6" required>
+  ${up?'<label class="fl" for="un">Username (friends find you by this)</label><input class="field" id="un" placeholder="@username" autocomplete="username" autocapitalize="off" spellcheck="false">':''}
+  <p class="err" id="er" role="alert"></p>${up?'':'<button type="button" class="linkbtn" id="fg">Forgot password?</button>'}</form><button class="btn wide" id="go" form="af" type="submit">${up?'Create account':'Sign in'}</button>`;
+  $$('.tabs button',el).forEach(b=>b.onclick=()=>{AUTHTAB=b.dataset.t;render('fbsignin')});
+  const er=$('#er',el),go=$('#go',el);const fail=e=>{er.textContent=typeof e==='string'?e:authMsg(e);go.disabled=false};
+  $('#af',el).onsubmit=async e=>{e.preventDefault();er.textContent='';const em=$('#em',el).value.trim(),pw=$('#pw',el).value;let un='';
+    if(!em||!pw)return fail('Enter your email and password.');
+    if(up){un=$('#un',el).value.trim().toLowerCase().replace(/^@/,'');if(!/^[a-z0-9_.]{2,20}$/.test(un))return fail('Usernames use 2–20 letters, numbers, dots or underscores.')}
+    go.disabled=true;authBusy=true;
+    try{if(up){const c=await AUTH.createUserWithEmailAndPassword(em,pw);await claimUsername(c.user,un)}else{const c=await AUTH.signInWithEmailAndPassword(em,pw);await resumeUser(c.user)}}
+    catch(x){if(x&&x.taken){authBusy=false;show('fbuser');toast('That username is taken — pick another',3200);return}fail(x)}finally{authBusy=false}};
+  const fg=$('#fg',el);if(fg)fg.onclick=async()=>{const em=$('#em',el).value.trim();if(!em)return fail('Type your email first, then tap "Forgot password?".');try{await AUTH.sendPasswordResetEmail(em);er.style.color='#3f7a4a';er.textContent='We sent a reset link to '+em+'.'}catch(x){fail(x)}}};
+// signed in, but no username yet (it was taken, or sign-up stopped half way)
+VIEWS.fbuser=el=>{el.classList.add('blue');el.innerHTML=`<div class="ob" style="padding-top:300px"><p class="ttl">Pick a username</p><p class="muted" style="margin:-4px 0 14px">Friends find you by this. You can't change it later.</p><input class="field" id="un" placeholder="@username" autocapitalize="off" spellcheck="false"><p class="err" id="er"></p><button class="linkbtn" id="so">Use a different account</button></div><button class="btn wide" id="go">Continue</button>`;
+  const er=$('#er',el);$('#so',el).onclick=()=>signOut();
+  $('#go',el).onclick=async()=>{const un=$('#un',el).value.trim().toLowerCase().replace(/^@/,'');if(!/^[a-z0-9_.]{2,20}$/.test(un)){er.textContent='Usernames use 2–20 letters, numbers, dots or underscores.';return}
+    $('#go',el).disabled=true;try{await claimUsername(AUTH.currentUser,un)}catch(x){er.textContent=x&&x.taken?'That username is taken — try another.':authMsg(x);$('#go',el).disabled=false}}};
+let authBusy=false;
+// the account doc is created first (that's what reserves the username), then the private uid → username pointer
+async function claimUsername(user,un){const ex=await gd('accounts/'+un);if(ex&&ex.uid!==user.uid){const e=new Error('taken');e.taken=true;throw e}
+  if(!ex){try{await DB.doc('accounts/'+un).set({uid:user.uid,username:un,name:'',photo:null,friends:[],created:Date.now()})}catch(x){const e=new Error('taken');e.taken=true;throw e}}
+  await DB.doc('users/'+user.uid).set({username:un});OB={id:un,name:'',photo:null,friends:[]};show('name','a-up')}
+async function resumeUser(user){let m=await gd('users/'+user.uid);
+  if(!m){const s=await DB.collection('accounts').where('uid','==',user.uid).get();if(s.docs.length){const un=s.docs[0].id;await DB.doc('users/'+user.uid).set({username:un});m={username:un}}}
+  if(!m){show('fbuser');return}
+  const acc=await gd('accounts/'+m.username);
+  if(acc&&acc.name){await enter(acc)}else{OB={id:m.username,name:acc?.name||'',photo:acc?.photo||null,friends:acc?.friends||[]};show('name','a-up')}}
+VIEWS.signin=el=>{if(MODE==='firebase')return VIEWS.fbsignin(el);el.classList.add('blue');const recent=(LS.get('ploop.recent',[])||[]).filter(u=>typeof u==='string').slice(0,6);
   el.innerHTML=`<div class="logo"><b>Ploop</b><p>capture your time together</p></div><div class="ob" style="padding-top:420px"><p class="ttl">Sign in with a username</p><input class="field" id="u" placeholder="@username" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="muted" style="margin:8px 0 0">New username? We'll set up a test account for you. No password needed.</p>${recent.length?`<p class="muted" style="margin:22px 0 0">Used on this device</p><div class="recent">${recent.map(u=>`<button data-u="${esc(u)}">@${esc(u)}</button>`).join('')}</div>`:''}</div><button class="btn wide" id="go">Continue</button><div style="position:absolute;left:0;right:0;bottom:100px;text-align:center"><span class="badge" style="max-width:320px">${MODE==='cloud'?'Shared test space: testers on other phones can find you and join your rooms':MODE==='local-readonly'?'View-only access: this account will be saved on this device only':'Progress is saved on this device'}</span></div>`;
   const u=$('#u',el),go=$('#go',el);const clean=()=>u.value.trim().toLowerCase().replace(/^@/,'');
   const ok=()=>go.disabled=!/^[a-z0-9_.]{2,20}$/.test(clean());u.oninput=ok;ok();u.onkeydown=e=>{e.key==='Enter'&&!go.disabled&&go.click()};
@@ -588,12 +652,12 @@ async function signIn(uname){if(signIn.busy)return;signIn.busy=true;try{
   const acc=await gd('accounts/'+uname);
   if(acc){await enter(acc)}else{OB={id:uname,name:'',photo:null,friends:[]};show('name','a-up')}
 }catch(e){toast('Couldn\'t reach the test space');console.error(e)}finally{signIn.busy=false}}
-async function enter(acc){ME=acc;const r=(LS.get('ploop.recent',[])||[]).filter(x=>x!==acc.id);r.unshift(acc.id);LS.set('ploop.recent',r.slice(0,8));LS.set('ploop.me',acc.id);
+async function enter(acc){ME=acc;if(MODE!=='firebase'){const r=(LS.get('ploop.recent',[])||[]).filter(x=>x!==acc.id);r.unshift(acc.id);LS.set('ploop.recent',r.slice(0,8));LS.set('ploop.me',acc.id)}
   seen=LS.get('ploop.seen.'+acc.id,{})||{};CUR=null;ROOMS=[];startSubs();show('doors','a-zin')}
 const dots=n=>`<div class="dots">${[0,1,2,3].map(i=>`<i class="${i<n?'on':''}"></i>`).join('')}</div>`;
 VIEWS.name=el=>{el.classList.add('blue');el.innerHTML=`${dots(1)}<button class="back" aria-label="Back">${BACK}</button><div class="ob" style="padding-top:300px"><p class="ttl">How can I call you?</p><input class="field" id="f" placeholder="Name" maxlength="20" value="${esc(OB.name)}" autocomplete="off"><p class="muted" style="margin:10px 0 0">Your username: @${esc(OB.id)}</p></div><button class="btn wide" id="nx">Next</button>`;
   const f=$('#f',el),b=$('#nx',el);const ok=()=>b.disabled=!f.value.trim();f.oninput=ok;ok();f.onkeydown=e=>{e.key==='Enter'&&!b.disabled&&b.click()};setTimeout(()=>f.focus(),300);
-  $('.back',el).onclick=()=>show('signin');b.onclick=()=>{OB.name=f.value.trim();show('photo','a-up')}};
+  $('.back',el).onclick=()=>MODE==='firebase'?signOut():show('signin');b.onclick=()=>{OB.name=f.value.trim();show('photo','a-up')}};
 VIEWS.photo=el=>{el.classList.add('blue');el.innerHTML=`${dots(2)}<button class="back" aria-label="Back">${BACK}</button><div style="text-align:center;padding-top:200px"><p style="font-weight:600;margin:0 0 14px">My Profile</p><button class="avatar" id="av">${safeImg(OB.photo)?`<img src="${OB.photo}" alt="">`:'Tap to add<br>your photo'}</button><p style="font-weight:600;font-size:18px;margin:22px 0 4px">${esc(OB.name)}</p><p style="margin:10px 0 0;font-weight:600">Username: @${esc(OB.id)}</p><p class="muted">The photo is optional. You can zoom and move it in the frame.</p></div><button class="btn wide" id="nx">Next</button>`;
   $('.back',el).onclick=()=>show('name');$('#av',el).onclick=()=>choosePhoto(d=>{OB.photo=d;render('photo')});$('#nx',el).onclick=()=>show('friends','a-up')};
 VIEWS.friends=el=>{el.classList.add('blue');el.innerHTML=`${dots(3)}<button class="back" aria-label="Back">${BACK}</button><div class="ob" style="padding-top:170px"><p class="ttl" style="text-align:center">Add your friends</p><input class="field" id="q" placeholder="Search username" autocomplete="off" autocapitalize="off"><div id="res" style="max-height:440px;overflow-y:auto"></div></div><button class="btn wide" id="nx">Next</button>`;
@@ -604,13 +668,15 @@ VIEWS.friends=el=>{el.classList.add('blue');el.innerHTML=`${dots(3)}<button clas
   $('.back',el).onclick=()=>show('photo');$('#nx',el).onclick=()=>show('profile','a-up')};
 VIEWS.profile=el=>{el.classList.add('blue');el.innerHTML=`${dots(4)}<div style="text-align:center;padding-top:150px"><p style="font-weight:600;margin:0 0 14px">My Profile</p><div class="avatar">${safeImg(OB.photo)?`<img src="${OB.photo}" alt="">`:'🙂'}</div><p style="font-weight:600;font-size:20px;margin:18px 0 0">${esc(OB.name)}</p><p style="margin:2px 0 0;font-weight:600">@${esc(OB.id)}</p><div class="row" style="justify-content:center;margin-top:24px;gap:10px"><div class="stat" style="width:150px;text-align:left"><b>1</b>demo room ready</div><div class="stat" style="width:90px;text-align:left"><b>${OB.friends.length}</b>friends</div></div><button class="btn" id="go" style="margin-top:46px;width:64px;height:64px;padding:0;border-radius:20px;font-size:30px" aria-label="Create account">→</button></div>`;
   $('#go',el).onclick=async()=>{const b=$('#go',el);b.disabled=true;b.textContent='…';try{await createAccount()}catch(e){b.disabled=false;b.textContent='→'}}};
-async function createAccount(){const now=Date.now();const acc={name:OB.name,photo:safeImg(OB.photo),friends:OB.friends.slice(0,50),created:now};
+async function createAccount(){const now=Date.now();const acc={name:OB.name,photo:safeImg(OB.photo),friends:OB.friends.slice(0,50),created:now};if(MODE==='firebase'){acc.uid=AUTH.currentUser.uid;acc.username=OB.id}
   try{await DB.doc('accounts/'+OB.id).set(acc)}catch(e){if(MODE==='cloud'&&e&&e.code==='invalid_argument'){useLocal('You can view the shared space but not save to it — saving on this device instead');MODE='local-readonly';modeLabel();await LOCAL.doc('accounts/'+OB.id).set(acc)}else{toast('Couldn\'t create the account');throw e}}
   for(const f of acc.friends){try{const o=await gd('accounts/'+f);if(o){const th=(o.friends||[]).slice();if(!th.includes(OB.id)){th.push(OB.id);await DB.doc('accounts/'+f).update({friends:th})}}}catch(e){}}
   await W(()=>seedDemo(OB.id));await enter({id:OB.id,...acc});toast(`Welcome, ${OB.name}! Your demo room munchers is ready`,3200)}
 async function seedDemo(uid){const now=Date.now();const rid='r'+nid(),capA='k'+nid();const by=[uid,'bot:Jamie','bot:Allison','bot:Jacob'];
   const zines=[['01.26','january 2026','1/1 - 15/1',[0,1,2,3,4,5,6,7,8]],['02.26','february 2026','1/2 - 14/2',[9,10,11,12,13,14,15,0]],['04.26','april 2026','2/4 - 16/4',[3,6,9,12,1,4,7,10,13]],['06.26','june 2026','1/6 - 14/6',[2,5,8,11,14,15]],['06.26','june 2026','15/6 - 30/6',[13,12,11,10,9,8,7,6,5,4,3,2]]];
-  const zids=zines.map(()=>'k'+nid());const w=[];
+  const zids=zines.map(()=>'k'+nid());
+  await DB.doc('rooms/'+rid).set({name:'munchers',d:'#e08080',p:'#ffadb5',w:'#bfdcf7',f:'#9bbde0',hb:'#93545a',hl:'#62494b',group:['#f9a77a','#d3b8e3','#aed58f','#a6b3e8'],members:by,drawing:null,pinned:[zids[0]],cap:{id:capA,started:now-5*D},ready:{[capA]:{'bot:Jamie':true,'bot:Allison':true}},votes:{[capA]:{'bot:Jamie':noon(now+9*D),'bot:Allison':noon(now+13*D)}},created:now,owner:uid});
+  const w=[];
   zines.forEach(([m,t,rg,pg],i)=>w.push(DB.doc('capsules/'+zids[i]).set({room:rid,status:'closed',month:m,title:t,range:rg,by,color:BOOK[i%BOOK.length],pages:pg.map(n=>'art:'+n),closed:now-(60-i*8)*D,openAt:now-(58-i*8)*D,openedBy:{[uid]:now-(58-i*8)*D},slotBy:{},x:0,y:0,r:0})));
   [['10.26','october 2026','1/10 - 15/10',[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14],(14*60+31)*6e4],['09.26','september 2026','1/9 - 14/9',[4,8,12,2,6,10],3*D],['08.26','august 2026','2/8 - 16/8',[1,3,5,7,9,11,13],6*D]].forEach(([m,t,rg,pg,dt],i)=>w.push(DB.doc('capsules/k'+nid()).set({room:rid,status:'closed',month:m,title:t,range:rg,by,color:PILL[(i*2)%PILL.length],pages:pg.map(n=>'art:'+n),closed:now-(20-i)*D,openAt:now+dt,openedBy:{},slotBy:{},...pillPos(i)})));
   w.push(DB.doc('canvases/c'+nid()).set({room:rid,cap:capA,by:'bot:Jamie',art:3,at:now-2*D}));
@@ -619,7 +685,6 @@ async function seedDemo(uid){const now=Date.now();const rid='r'+nid(),capA='k'+n
   w.push(DB.doc('reactions/x'+nid()).set({room:rid,cap:zids[0],page:1,e:'',x:0,y:0,text:'Why???',by:'bot:Allison',at:now-49*D}));
   w.push(DB.doc('reactions/x'+nid()).set({room:rid,cap:zids[0],page:3,e:'👉',x:10,y:70,text:'',by:'bot:Jacob',at:now-49*D}));
   await Promise.all(w);
-  await DB.doc('rooms/'+rid).set({name:'munchers',d:'#e08080',p:'#ffadb5',w:'#bfdcf7',f:'#9bbde0',hb:'#93545a',hl:'#62494b',group:['#f9a77a','#d3b8e3','#aed58f','#a6b3e8'],members:by,drawing:null,pinned:[zids[0]],cap:{id:capA,started:now-5*D},ready:{[capA]:{'bot:Jamie':true,'bot:Allison':true}},votes:{[capA]:{'bot:Jamie':noon(now+9*D),'bot:Allison':noon(now+13*D)}},created:now,owner:uid});
 }
 
 /* ---------- friends ---------- */
@@ -642,8 +707,8 @@ function friendsSheet(onClose){sheet(`<h3>Add friends</h3><p class="muted" style
 VIEWS.doors=el=>{
   const ci=Math.max(0,ROOMS.findIndex(r=>r.id===CUR));
   el.innerHTML=`<div class="doors" id="dr">${ROOMS.map((r,i)=>doorHTML(r,i)).join('')}<div class="dpage newdoor" style="--d:#c9c9c9;--p:#e3e3e3;--w:#bfdcf7"><div class="door">${panels()}</div><button class="plus" id="newroom" aria-label="Add new friend room"></button><div class="note" style="left:228px;top:300px;transform:rotate(8deg);--w:110px">Click to add new friend room!</div></div></div><div class="dotsd" id="dd" style="${room()?themeVars(room()):''}">${[...ROOMS,0].map((_,i)=>`<i class="${i===ci?'on':''}"></i>`).join('')}</div><button class="me" id="me" style="${room()?themeVars(room()):''}" aria-label="My profile">${avatarHTML(ME.id)}</button>`;
-  const dr=$('#dr',el);dr.scrollLeft=ci*402;
-  dr.onscroll=()=>{lastScrollT=Date.now();const i=Math.round(dr.scrollLeft/402);$$('#dd i',el).forEach((d,k)=>d.classList.toggle('on',k===i));if(i<ROOMS.length&&ROOMS[i].id!==CUR)setRoom(ROOMS[i].id)};
+  const dr=$('#dr',el);dr.scrollLeft=ci*402;let armed=false;setTimeout(()=>armed=true,120);
+  dr.onscroll=()=>{if(!armed)return;lastScrollT=Date.now();const i=Math.round(dr.scrollLeft/402);$$('#dd i',el).forEach((d,k)=>d.classList.toggle('on',k===i));if(i<ROOMS.length&&ROOMS[i].id!==CUR)setRoom(ROOMS[i].id)};
   $('#newroom',el).onclick=()=>{draft={members:[],dh:200,dl:62,wh:30,wl:88,name:''};show('cfriends','a-up')};
   $('#me',el).onclick=profileSheet;
   $$('.dpage[data-i]',el).forEach(pg=>{const r=ROOMS[+pg.dataset.i];
@@ -681,7 +746,7 @@ function profileSheet(){const fr=friendsOf();
     $('#myf',b).onclick=async e=>{const x=e.target.closest('[data-p]');if(!x)return;x.disabled=true;try{await toggleFriend(x.dataset.p)}catch(er){}profileSheet()};
     friendFinder($('#ff',b),()=>profileSheet());
     $('#so',b).onclick=signOut})}
-function signOut(){closeSheet();stopSubs();ME=null;ROOMS=[];CAPS_ALL=[];CANV=[];RX=[];CUR=null;LS.del('ploop.me');show('signin')}
+function signOut(){closeSheet();stopSubs();if(MODE==='firebase'&&AUTH){AUTH.signOut().catch(()=>{})}ME=null;ROOMS=[];CAPS_ALL=[];CANV=[];RX=[];CUR=null;LS.del('ploop.me');show('signin')}
 
 /* ---------- create room ---------- */
 let draft=null;
@@ -867,7 +932,7 @@ function react(z,i,x,y){const E=['😍','😂','🥹','🔥','👉','❤️','�
 
 /* ---------- canvas editor ---------- */
 let ED=null;
-function openEditor(origin){const r=room();if(r&&myCanvasCount(r)>=MAXC){toast(`This capsule is full (${MAXC} memories). Close it to start a new one.`,3400);return}ED={origin,els:[],sel:null};show('canvas','a-up')}
+function openEditor(origin){const r=room();if(r&&myCanvasCount(r)>=MAXC){toast(`This capsule is full (${MAXC} memories). Close it to start a new one.`,3400);return}ED={origin,els:[],sel:null,room:r?.id};show('canvas','a-up')}
 const TOOLS=[
  {k:'sticker',x:4,y:24,w:100,svg:'<svg viewBox="0 0 100 100"><path d="M50 6 L62 36 L94 38 L69 58 L78 90 L50 72 L22 90 L31 58 L6 38 L38 36Z" fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/><path d="M50 24 L57 41 L76 42 L61 54 L66 73 L50 62 L34 73 L39 54 L24 42 L43 41Z" fill="#fff"/></svg>'},
  {k:'photo',x:104,y:22,w:100,svg:'<svg viewBox="0 0 100 100"><rect x="14" y="20" width="72" height="62" rx="14" fill="currentColor" transform="rotate(-24 50 50)"/><circle cx="50" cy="52" r="15" fill="#fff"/><circle cx="50" cy="52" r="8" fill="currentColor"/><rect x="58" y="24" width="10" height="7" rx="2" fill="#fff" transform="rotate(-24 50 50)"/></svg>'},
@@ -968,7 +1033,7 @@ function openCaption(cb){let col=CAPCOL[0];const ov=document.createElement('div'
     const LH=48,W2=Math.ceil(Math.max(...lines.map(l=>x.measureText(l).width),20))+24,H2=Math.min(lines.length*LH+20,8000);c.width=W2;c.height=H2;x.font=F;x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';x.lineWidth=7;x.strokeStyle=col==='#ffffff'?'rgba(42,39,51,.85)':'rgba(255,255,255,.9)';x.fillStyle=col;
     lines.forEach((l,i)=>{const y=10+LH/2+i*LH;x.strokeText(l,W2/2,y);x.fillText(l,W2/2,y)});ov.remove();cb(c.toDataURL('image/png'))}}
 async function saveCanvas(){try{await saveCanvasInner()}catch(e){console.error(e);toast('Couldn\'t save this canvas — try removing the last thing you added',3600)}}
-async function saveCanvasInner(){if(!ED.els.length)return toast('Add something to your canvas first');const r=room();if(!r)return;if(myCanvasCount(r)>=MAXC)return toast(`This capsule is full (${MAXC} memories)`);ED.sel=null;drawEls();
+async function saveCanvasInner(){if(!ED.els.length)return toast('Add something to your canvas first');if(ED.room&&ED.room!==CUR)setRoom(ED.room);const r=room();if(!r)return;if(myCanvasCount(r)>=MAXC)return toast(`This capsule is full (${MAXC} memories)`);ED.sel=null;drawEls();
   // the whole square canvas is kept, so nothing in the design gets cut in the zine
   const K=2,c=document.createElement('canvas');c.width=350*K;c.height=CVH*K;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
   for(const o of ED.els){const im=await loadImg(o.src);if(!im)continue;x.save();x.translate((o.x+o.w/2)*K,(o.y+o.h/2)*K);x.rotate(o.r*Math.PI/180);x.drawImage(im,-o.w/2*K,-o.h/2*K,o.w*K,o.h*K);x.restore()}
@@ -993,6 +1058,9 @@ $('#devToggle').onclick=()=>$('#dev').classList.toggle('open');
 
 /* ---------- boot ---------- */
 (async()=>{show('load');await initStore();modeLabel();
+  if(MODE==='firebase'){let first=true;AUTH.onAuthStateChanged(async u=>{if(authBusy)return;
+      if(u&&!ME){try{await resumeUser(u)}catch(e){console.error(e);toast('Couldn\'t load your account — check your connection',3600);show('signin')}}
+      else if(!u&&first)show('signin','a-fade');first=false});return}
   const last=LS.get('ploop.me',null);if(typeof last==='string'){try{const a=await gd('accounts/'+last);if(a){await enter(a);return}}catch(e){}}
   show('signin','a-fade')})();
 }
