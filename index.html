@@ -96,6 +96,28 @@ body.mobile #dev{bottom:auto;top:40px;transform:translateY(-130%)}
 .err{color:#b8434f;font-size:14px;line-height:1.25;margin:12px 0 0;min-height:18px}
 .linkbtn{color:#5b4fa0;text-decoration:underline;font-size:14px;margin-top:12px}
 
+/* announcement */
+.ann{position:absolute;inset:0;z-index:88;background:rgba(30,26,44,.45);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);display:grid;place-items:center;animation:fade .3s both}
+.anncard{position:relative;width:340px;background:#fff;border-radius:26px;padding:34px 24px 24px;text-align:center;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25);animation:zin .45s cubic-bezier(.2,.8,.3,1) both}
+.anncard .cf{position:absolute;top:-12px;width:8px;height:14px;border-radius:3px;animation:fall 1.8s ease-in both}
+@keyframes fall{to{transform:translateY(520px) rotate(320deg);opacity:0}}
+.annk{margin:0;font:800 28px/1.1 Grandstander;color:var(--rb,#8e7ad0)}
+.annr{margin:10px 0 6px;font-size:15px;color:#5b5670}
+.reel{font:800 24px/1.15 Grandstander;color:#2a2733;min-height:58px;display:grid;place-items:center;padding:6px 8px;border-radius:16px;background:#f5f2fb}
+.reel.landed{animation:pulse .5s 2;background:#fff4c2}
+.annchips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:14px 0 6px}
+.annchips span{background:#f1eef9;border-radius:12px;padding:5px 10px;font-size:13px;font-weight:600;color:#5b5670;transition:background .1s}
+.annchips span.hot{background:#e3dcf7}
+.annchips span.win{background:var(--rb,#8e7ad0);color:#fff}
+.annn{margin:8px 0 16px;font-size:12px;color:#8a84a0}
+.anncard .btn{background:var(--rb,#ffb6b6);color:#fff;width:100%}
+/* choosing pages to pin */
+.zpn .badge{position:absolute;top:5%;right:5%;width:2.4em;height:2.4em;border-radius:50%;background:#8e7ad0;color:#fff;font:800 1.2em/2.4em Grandstander;text-align:center;box-shadow:0 0 0 .2em #fff;z-index:3}
+.zpn.picked .face{outline:.35em solid #8e7ad0;outline-offset:-.35em}
+.zv.picking .zpn:not(.picked) .art{opacity:.7}
+.pkprev{flex:none;width:56px;height:56px;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:2px;background:#fff;padding:3px;box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.pkprev>*{overflow:hidden;background:#eee}.pkprev svg,.pkprev img{width:100%;height:100%;object-fit:cover;display:block}
+
 /* door */
 .doors{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .doors::-webkit-scrollbar{display:none}
@@ -121,9 +143,9 @@ body.mobile #dev{bottom:auto;top:40px;transform:translateY(-130%)}
 .photo .in{width:100%;height:100%;background:#e9e9e9;overflow:hidden;display:grid;place-items:center}
 .photo .in img,.photo .in svg{width:100%;height:100%;object-fit:cover;display:block}
 .photo::after{content:"";position:absolute;top:-10px;left:70px;width:72px;height:18px;background:#86c5f7;opacity:.9;transform:rotate(2deg)}
-.pins{position:absolute;left:30px;right:30px;top:700px;height:130px;display:flex;justify-content:center;gap:22px;z-index:2}
-.pinz{width:66px;height:118px;background:#fff;padding:4px;box-shadow:0 3px 6px rgba(0,0,0,.15);position:relative}
-.pinz::after{content:"";position:absolute;top:-8px;left:15px;width:36px;height:13px;background:#86c5f7;opacity:.9}
+.pins{position:absolute;left:24px;right:24px;top:716px;height:110px;display:flex;justify-content:center;align-items:center;gap:18px;z-index:2}
+.pinz{width:96px;height:96px;background:#fff;padding:4px;box-shadow:0 3px 6px rgba(0,0,0,.15);position:relative}
+.pinz::after{content:"";position:absolute;top:-8px;left:30px;width:36px;height:13px;background:#86c5f7;opacity:.9}
 .pinz .g{width:100%;height:100%;display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:1fr;gap:1px;background:var(--bc);overflow:hidden}
 .pinz .g>*{width:100%;height:100%;overflow:hidden}
 .mini svg,.mini img{width:100%;height:100%;object-fit:cover;display:block}
@@ -467,6 +489,11 @@ const capCur=r=>r?.cap?.id;
 const readyMap=r=>(r?.ready&&r.ready[capCur(r)])||{};
 const votesOf=r=>(r?.votes&&r.votes[capCur(r)])||{};
 const allReady=r=>r&&r.members.every(m=>readyMap(r)[m]);
+const allVoted=r=>r&&r.members.every(m=>typeof votesOf(r)[m]==='number');
+const pickOf=r=>(r?.picks&&r.picks[capCur(r)])||null;
+function hashStr(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
+// one of the picked dates, chosen at random — seeded by the capsule and the picks, so every phone lands on the same one
+function chosenDate(capId,v){const e=Object.entries(v||{}).filter(([,x])=>typeof x==='number').sort((a,b)=>a[0]<b[0]?-1:1);if(!e.length)return null;const i=hashStr(capId+'|'+e.map(x=>x[0]+':'+x[1]).join(','))%e.length;return{ms:e[i][1],by:e[i][0]}}
 // per-person capsule state: a closed capsule stays in the machine for everyone until each person opens it
 const openedByMe=c=>c.status==='opened'||!!(c.openedBy&&ME&&c.openedBy[ME.id]);
 const inMySlot=c=>!openedByMe(c)&&!!(c.slotBy&&ME&&c.slotBy[ME.id]);
@@ -498,9 +525,22 @@ function subRoom(rid){if(subRoomId===rid)return;rsubs.forEach(u=>u());rsubs=[];s
 }
 function setRoom(rid){CUR=rid;subRoom(rid)}
 function roomWatch(){for(const r of ROOMS){const c=capCur(r);if(lastCap[r.id]&&lastCap[r.id]!==c&&r.id===CUR&&!closingNow.has(lastCap[r.id])&&['room','capsule','gacha'].includes(curScreen))toast('Everyone was ready — the capsule rolled into the gacha machine 🎉',3200);lastCap[r.id]=c;
-  if(r.id===CUR&&allReady(r)&&r.members.includes(ME.id))tryClose(r)}}
+  if(r.members.includes(ME.id)){const cid=capCur(r);if(cid&&allVoted(r)&&!pickOf(r)){const c=chosenDate(cid,votesOf(r));if(c)DB.doc('rooms/'+r.id).update({picks:{[cid]:{ms:c.ms,by:c.by,at:Date.now()}}}).catch(()=>{})}
+    for(const [k,pk] of Object.entries(r.picks||{})){if(!pk||seen['ann:'+k]||annQueue.some(a=>a.cap===k)||Date.now()-(pk.at||0)>7*D)continue;annQueue.push({room:r.id,cap:k,pick:pk,votes:{...((r.votes||{})[k]||{})}})}}
+  if(r.id===CUR&&allReady(r)&&r.members.includes(ME.id))tryClose(r)}if(annQueue.length)changed()}
+const annQueue=[];
+// the announcement everyone in the room sees once the last date is in: a quick shuffle through everyone's dates, landing on the pick
+function announce(a){const r=ROOMS.find(x=>x.id===a.room);if(!r)return;seen['ann:'+a.cap]=1;saveSeen();
+  const opts=Object.entries(a.votes).filter(([,x])=>typeof x==='number').sort((x,y)=>x[1]-y[1]);const big=ms=>new Date(ms).toLocaleDateString('en',{weekday:'long',month:'long',day:'numeric'});
+  const ov=document.createElement('div');ov.className='ann';ov.style.cssText=themeVars(r);
+  ov.innerHTML=`<div class="anncard" role="dialog" aria-label="Capsule opening date">${Array.from({length:14},(_,i)=>`<i class="cf" style="left:${6+i*6.5}%;background:${PILL[i%PILL.length]};animation-delay:${(i%5)*.12}s"></i>`).join('')}<p class="annk">It's decided! 🎉</p><p class="annr">The <b>${esc(r.name)}</b> capsule opens on</p><div class="reel" id="reel">${esc(big(opts[0]?opts[0][1]:a.pick.ms))}</div><div class="annchips">${opts.map(([who,ms])=>`<span data-ms="${ms}">${esc(dn(who))} · ${esc(fmtDate(ms))}</span>`).join('')}</div><p class="annn">One date was picked at random from everyone's choices.</p><button class="btn" id="yay">Yay!</button></div>`;
+  phone.append(ov);const reel=$('#reel',ov),chips=$$('.annchips span',ov);let k=0;const steps=Math.max(10,opts.length*4);
+  const tick=()=>{const o=opts[k%opts.length];if(!o)return land();reel.textContent=big(o[1]);chips.forEach(c=>c.classList.toggle('hot',+c.dataset.ms===o[1]));k++;if(k<steps)setTimeout(tick,60+k*k*1.6);else land()};
+  const land=()=>{reel.textContent=big(a.pick.ms);reel.classList.add('landed');chips.forEach(c=>{c.classList.remove('hot');c.classList.toggle('win',+c.dataset.ms===a.pick.ms)})};
+  setTimeout(opts.length>1?tick:land,450);$('#yay',ov).onclick=()=>{ov.remove();changed()}}
 let chT=0,lastScrollT=0;function changed(){cancelAnimationFrame(chT);chT=requestAnimationFrame(refresh)}
 function refresh(){if(BUSY||!curScreen||!ME)return;const s=curScreen;
+  if(annQueue.length&&!$('.ann')&&!['canvas','signin','fbsignin','fbuser','name','photo','friends','profile','load'].includes(s)){announce(annQueue.shift())}
   if(['room','capsule','gacha','shelf','zine'].includes(s)&&!room()){show('doors');return}
   if(s==='doors'){if(Date.now()-lastScrollT<700){clearTimeout(refresh.t);refresh.t=setTimeout(changed,750);return}render('doors');const d2=$('#dr');if(d2)d2.scrollLeft=Math.max(0,ROOMS.findIndex(r=>r.id===CUR))*402}
   else if(s==='room'||s==='shelf'||s==='gacha')render(s);
@@ -583,7 +623,7 @@ function hints(key,host){if(seen[key])return;const h=document.createElement('div
 /* ================= screens ================= */
 let curScreen=null,curArgs=[];
 const VIEWS={};
-function show(id,anim='a-fade',...args){if(id!==curScreen){pendingHints.forEach(k=>seen[k]=1);pendingHints.clear();saveSeen()}closeSheet();curScreen=id;curArgs=args;zineRedraw=null;paint(id,anim,args)}
+function show(id,anim='a-fade',...args){if(id!==curScreen){pendingHints.forEach(k=>seen[k]=1);pendingHints.clear();saveSeen()}closeSheet();curScreen=id;curArgs=args;zineRedraw=null;paint(id,anim,args);if(annQueue.length)changed()}
 function render(id){paint(id,null,curArgs)}
 function paint(id,anim,args){screens.innerHTML='';const el=document.createElement('div');el.className='screen on '+(anim||'');el.id='s-'+id;screens.append(el);VIEWS[id](el,...args)}
 let zoomOrigin='50% 50%';
@@ -721,13 +761,14 @@ VIEWS.doors=el=>{
   if(ROOMS.length)hints('door',el);
 };
 const panels=()=>`<div class="pn" style="left:31px;top:38px;width:158px;height:255px;border-radius:120px 0 0 0"></div><div class="pn" style="left:214px;top:38px;width:158px;height:255px;border-radius:0 120px 0 0"></div><div class="pn" style="left:31px;top:386px;width:158px;height:204px"></div><div class="pn" style="left:214px;top:386px;width:158px;height:204px"></div><div class="pn" style="left:31px;top:696px;width:158px;height:139px"></div><div class="pn" style="left:214px;top:696px;width:158px;height:139px"></div>`;
-function doorHTML(r,i){const pins=(r.pinned||[]).map(id=>CAPS_ALL.find(c=>c.id===id)).filter(z=>z&&openedByMe(z)).slice(-3);const glow=readyForMe(r);
+const pinOf=x=>typeof x==='string'?{z:x,pg:[0,1,2,3]}:x;
+function doorHTML(r,i){const pins=(r.pinned||[]).map(pinOf).map(p=>({...p,cap:CAPS_ALL.find(c=>c.id===p.z)})).filter(p=>p.cap&&openedByMe(p.cap)).slice(-3);const glow=readyForMe(r);
   return `<div class="dpage" data-i="${i}" style="${themeVars(r)}"><div class="door">${panels()}
   <button class="dname" aria-label="Room name and settings">${letters(r.name)}</button>
   <button class="photo" aria-label="Change drawing"><div class="in">${safeImg(r.drawing)?`<img src="${r.drawing}" alt="">`:(r.group&&r.group.length)?group(r.group):'<span style="color:#aaa;font-size:14px">tap to draw</span>'}</div></button>
   <button class="handle ${glow?'glow':''}" aria-label="Open room${glow?' — a capsule is ready to open':''}"><span class="base"></span><span class="lever"></span></button>${glow?'<span class="readytag">a capsule is ready ✨</span>':''}
   <button class="slot" aria-label="Slide in your memory"><i style="left:3px;top:3px"></i><i style="right:3px;top:3px"></i><i style="left:3px;bottom:3px"></i><i style="right:3px;bottom:3px"></i></button>
-  <div class="pins">${pins.map((z,k)=>`<button class="pinz" data-z="${esc(z.id)}" style="--bc:${esc(z.color)};transform:rotate(${[-6,4,-2][k]}deg)" aria-label="Open pinned zine ${esc(z.title)}"><div class="g">${(z.pages||[]).slice(0,4).map(p=>`<div class="mini">${pageHTML(p)}</div>`).join('')}</div></button>`).join('')}</div></div></div>`}
+  <div class="pins">${pins.map((p,k)=>`<button class="pinz" data-z="${esc(p.cap.id)}" style="--bc:${esc(p.cap.color)};transform:rotate(${[-6,4,-3][k]}deg)" aria-label="Open pinned zine ${esc(p.cap.title)}"><div class="g">${(p.pg||[]).slice(0,4).map(i=>`<div class="mini">${pageHTML((p.cap.pages||[])[i])}</div>`).join('')}</div></button>`).join('')}</div></div></div>`}
 async function openDoor(pg,rid){setRoom(rid);BUSY=true;$('.handle',pg).classList.add('turn');await wait(380);$('.door',pg).classList.add('open');await wait(700);BUSY=false;show('room','a-zin')}
 function colourControls(dh,dl,wh,wl){return `<p style="font-weight:600;margin:0">Door colour</p><input type="range" class="hue" id="dh" min="0" max="360" value="${dh}" aria-label="Door hue"><input type="range" class="hue lig" id="dl" min="4" max="85" value="${dl}" aria-label="Door brightness"><div class="sw" id="ds"></div><p style="font-weight:600;margin:0">Wall colour</p><input type="range" class="hue" id="wh" min="0" max="360" value="${wh}" aria-label="Wall hue"><input type="range" class="hue lig" id="wl" min="3" max="95" value="${wl}" aria-label="Wall brightness"><div class="sw" id="ws"></div><div class="presets"><button data-pr="black">⬛ Black room</button><button data-pr="pastel">🌸 Pastel</button><button data-pr="night">🌙 Night</button></div>`}
 function wireColours(host,onChange){const up=()=>{const v=k=>+$('#'+k,host).value;$('#ds',host).style.background=doorColors(v('dh'),v('dl')).d;$('#ws',host).style.background=wallColors(v('wh'),v('wl')).w;onChange&&onChange(v('dh'),v('dl'),v('wh'),v('wl'))};$$('input[type=range]',host).forEach(i=>i.oninput=up);
@@ -795,21 +836,21 @@ VIEWS.capsule=el=>{const r=room();el.style.cssText=themeVars(r)+';background:var
   $('.back',el).onclick=backToRoom;$('#fab',el).onclick=()=>openEditor('capsule');drawBar(el);drawPot(el);hints('capsule',el)};
 function drawPot(el){const r=room(),pw=el&&$('#potw',el);if(!r||!pw||closingNow.size)return;pw.innerHTML=potHTML(r,26,470,350,250);const n=myCanvasCount(r);$('#cnt',el).textContent=`${n} / ${MAXC} memories`;$('#fab',el).classList.toggle('full',n>=MAXC)}
 function drawBar(el){const r=room(),cb=el&&$('#cb',el);if(!r||!cb)return;const rm=readyMap(r),others=r.members.filter(m=>m!==ME.id&&rm[m]).map(dn),me=!!rm[ME.id],waiting=r.members.filter(m=>!rm[m]&&m!==ME.id).map(dn);const has=myCanvasCount(r)>0;
-  const v=votesOf(r),mine=v[ME.id],avg=avgDate(v),nv=Object.keys(v).length;
+  const v=votesOf(r),mine=v[ME.id],nv=Object.keys(v).length,pk=pickOf(r),marks=Object.entries(v).filter(([m])=>m!==ME.id).map(([,x])=>x);
   const top=!me?`<div class="crow"><div><h2>${others.length?esc(list(others))+(others.length>1?' are':' is')+' ready to close the capsule':'Are you ready to close the capsule?'}</h2><p>The capsule will close when everyone is ready.</p></div><button class="ready" id="rd" ${has?'':'disabled'}>I am ready</button></div>`
     :`<div class="crow"><div><h2>${esc(list(['You',...others]))} are ready to close the capsule</h2><p>${waiting.length?'Waiting for '+esc(list(waiting))+'… ':''}<a id="undo">not yet</a></p></div></div>`;
-  const info=avg?`Opens around <b>${esc(fmtDate(avg))}</b> · the average of ${nv} of ${r.members.length} picks${mine?` · you picked ${esc(fmtDate(mine))} <a id="chg">change</a>`:''}`:'';
+  const info=pk?`🎲 Opens on <b>${esc(fmtDate(pk.ms))}</b> — picked at random from everyone's dates`:nv?`${nv} of ${r.members.length} dates picked · when everyone has picked, one is chosen at random${mine?` · yours: ${esc(fmtDate(mine))} <a id="chg">change</a>`:''}`:'';
   cb.innerHTML=top+(info?`<div class="cdate">${info}</div>`:'');
-  const rd=$('#rd',el);if(rd)rd.onclick=()=>datePopup(el,mine,avg,async ms=>{await W(()=>DB.doc('rooms/'+r.id).update({ready:{[capCur(r)]:{[ME.id]:true}},votes:{[capCur(r)]:{[ME.id]:ms}}}));toast(`You're ready! You picked ${fmtDate(ms)}`);simulateBots(r.id)});
+  const rd=$('#rd',el);if(rd)rd.onclick=()=>datePopup(el,mine,marks,async ms=>{await W(()=>DB.doc('rooms/'+r.id).update({ready:{[capCur(r)]:{[ME.id]:true}},votes:{[capCur(r)]:{[ME.id]:ms}}}));toast(`You're ready! You picked ${fmtDate(ms)}`);simulateBots(r.id)});
   const un=$('#undo',el);if(un)un.onclick=async()=>{await W(()=>DB.doc('rooms/'+r.id).update({ready:{[capCur(r)]:{[ME.id]:false}}}))};
-  const ch=$('#chg',el);if(ch)ch.onclick=()=>datePopup(el,mine,avg,async ms=>{await W(()=>DB.doc('rooms/'+r.id).update({votes:{[capCur(r)]:{[ME.id]:ms}}}));toast(`You picked ${fmtDate(ms)}`)},true)}
+  const ch=$('#chg',el);if(ch)ch.onclick=()=>datePopup(el,mine,marks,async ms=>{await W(()=>DB.doc('rooms/'+r.id).update({votes:{[capCur(r)]:{[ME.id]:ms}}}));toast(`You picked ${fmtDate(ms)}`)},true)}
 // pop-up from the Figma frame: blurred room, header question, iOS-style calendar card, plus a random-date option
-function datePopup(host,cur,avg,cb,changing){const t0=new Date();t0.setHours(0,0,0,0);const tmr=t0.getTime()+D;let sel=cur?noon(cur):null;let m=new Date(sel||tmr+6*D);m=new Date(m.getFullYear(),m.getMonth(),1);
+function datePopup(host,cur,marks,cb,changing){marks=(marks||[]).map(noon);const t0=new Date();t0.setHours(0,0,0,0);const tmr=t0.getTime()+D;let sel=cur?noon(cur):null;let m=new Date(sel||tmr+6*D);m=new Date(m.getFullYear(),m.getMonth(),1);
   const ov=document.createElement('div');ov.className='dpop';host.append(ov);
   const draw=()=>{const y=m.getFullYear(),mo=m.getMonth(),first=new Date(y,mo,1).getDay(),days=new Date(y,mo+1,0).getDate();let cells='';for(let i=0;i<first;i++)cells+='<span></span>';
-    for(let d=1;d<=days;d++){const ms=noon(new Date(y,mo,d));cells+=`<button data-d="${ms}" ${ms<tmr?'disabled':''} class="${sel===ms?'on':''} ${avg&&noon(avg)===ms?'avg':''}" aria-label="${d} ${MONTHS[mo]}">${d}</button>`}
+    for(let d=1;d<=days;d++){const ms=noon(new Date(y,mo,d));cells+=`<button data-d="${ms}" ${ms<tmr?'disabled':''} class="${sel===ms?'on':''} ${marks.includes(ms)?'avg':''}" aria-label="${d} ${MONTHS[mo]}${marks.includes(ms)?', picked by someone':''}">${d}</button>`}
     const canPrev=new Date(y,mo,1).getTime()>t0.getTime();
-    ov.innerHTML=`<div class="hd"><h2>When would you like to open this capsule?</h2></div><div class="calcard"><div class="mh"><b>${MONTHS[mo][0].toUpperCase()+MONTHS[mo].slice(1)} ${y}<span>›</span></b><div><button id="pm" aria-label="Previous month" ${canPrev?'':'style="opacity:.3"'}>‹</button><button id="nm" aria-label="Next month">›</button></div></div><div class="wd">${['SUN','MON','TUE','WED','THU','FRI','SAT'].map(x=>`<span>${x}</span>`).join('')}</div><div class="gd">${cells}</div>${avg?`<p class="note2">The yellow dot is your group's average so far (${esc(fmtDate(avg))}). The capsule opens on the average of everyone's picks.</p>`:'<p class="note2">The capsule opens on the average of everyone\'s picks.</p>'}</div><div class="acts"><button class="rnd" id="rn">🎲 Surprise me with a random date</button><div class="row"><button class="ghost" id="cx" style="flex:1">Cancel</button><button class="btn" id="ok" style="flex:1.4" ${sel?'':'disabled'}>${changing?'Save date':"I'm ready"}</button></div></div>`;
+    ov.innerHTML=`<div class="hd"><h2>When would you like to open this capsule?</h2></div><div class="calcard"><div class="mh"><b>${MONTHS[mo][0].toUpperCase()+MONTHS[mo].slice(1)} ${y}<span>›</span></b><div><button id="pm" aria-label="Previous month" ${canPrev?'':'style="opacity:.3"'}>‹</button><button id="nm" aria-label="Next month">›</button></div></div><div class="wd">${['SUN','MON','TUE','WED','THU','FRI','SAT'].map(x=>`<span>${x}</span>`).join('')}</div><div class="gd">${cells}</div><p class="note2">${marks.length?'Yellow dots are dates others picked. ':''}When everyone has picked, one of the dates is chosen at random — and everyone gets an announcement.</p></div><div class="acts"><button class="rnd" id="rn">🎲 Surprise me with a random date</button><div class="row"><button class="ghost" id="cx" style="flex:1">Cancel</button><button class="btn" id="ok" style="flex:1.4" ${sel?'':'disabled'}>${changing?'Save date':"I'm ready"}</button></div></div>`;
     $('#pm',ov).onclick=()=>{if(canPrev){m=new Date(y,mo-1,1);draw()}};$('#nm',ov).onclick=()=>{m=new Date(y,mo+1,1);draw()};
     $('.gd',ov).onclick=e=>{const x=e.target.closest('button[data-d]');if(!x||x.disabled)return;sel=+x.dataset.d;draw()};
     $('#rn',ov).onclick=()=>{sel=noon(tmr+(2+Math.floor(Math.random()*44))*D);const d=new Date(sel);m=new Date(d.getFullYear(),d.getMonth(),1);draw();toast(`Random pick: ${fmtDate(sel)}`)};
@@ -833,11 +874,11 @@ async function tryClose(r){const capId=capCur(r);if(!capId||closingNow.has(capId
     const fresh=await gd('rooms/'+r.id);if(!fresh||capCur(fresh)!==capId||!allReady(fresh)){closingNow.delete(capId);return}
     const anim=curScreen==='capsule'&&CUR===r.id;if(anim){BUSY=true;await closeAnimStart()}
     const items=CANV.filter(c=>c.cap===capId).sort((a,b)=>(a.at||0)-(b.at||0)).slice(0,MAXC);const now=new Date(),st=new Date(fresh.cap.started||Date.now());
-    const avg=avgDate((fresh.votes||{})[capId]);const oa=avg?Math.max(Date.now()+60e3,avg):noon(Date.now()+7*D);
+    const pk=(fresh.picks||{})[capId]||chosenDate(capId,(fresh.votes||{})[capId]);const oa=pk?Math.max(Date.now()+60e3,pk.ms):noon(Date.now()+7*D);
     const cap={room:r.id,status:'closed',month:String(now.getMonth()+1).padStart(2,'0')+'.'+String(now.getFullYear()).slice(2),title:`${MONTHS[now.getMonth()]} ${now.getFullYear()}`,range:`${st.getDate()}/${st.getMonth()+1} - ${now.getDate()}/${now.getMonth()+1}`,by:fresh.members.slice(),color:pick(PILL),pages:items.map(c=>'cv:'+c.id),closed:Date.now(),openAt:oa,openedBy:{},slotBy:{}};
     await DB.doc('capsules/'+capId).set(cap);
     await DB.doc('rooms/'+r.id).update({cap:{id:'k'+nid(),started:Date.now()}});
-    const msg=`Capsule closed! It opens on ${fmtDate(oa)} 🎉`;
+    const msg=`Capsule closed! It's in the gacha machine until ${fmtDate(oa)} 🎉`;
     if(anim){await closeAnimEnd(cap.color);BUSY=false;toast(msg,3200);backToRoom();setTimeout(()=>{const m=$('#mm');m&&m.animate([{transform:'scale(.637)'},{transform:'scale(.67) rotate(2deg)'},{transform:'scale(.637)'}],{duration:500})},500)}
     else if(CUR===r.id&&['room','gacha'].includes(curScreen))toast(msg,3200);
   }catch(e){console.error(e);BUSY=false}finally{setTimeout(()=>closingNow.delete(capId),4000)}}
@@ -903,8 +944,17 @@ VIEWS.zine=(el,capId,from)=>{const z=CAPS_ALL.find(c=>c.id===capId);const r=room
   const clamp=()=>{const Wd=C*cw*st.s,Ht=R*ch*st.s;const lim=(t,size,view)=>size<=view?(view-size)/2:Math.min(40,Math.max(view-size-40,t));st.tx=lim(st.tx,Wd,VW);st.ty=lim(st.ty,Ht,VH)};
   const toBoard=p=>({x:(p.x-st.tx)/st.s,y:(p.y-TOP-st.ty)/st.s});
   const panelAt=b=>{const col=Math.floor(b.x/cw),row=Math.floor(b.y/ch);if(col<0||row<0||col>=C||row>=R)return -1;const k=row%2?C-1-col:col,i=row*C+k;return i<N?i:-1};
-  function bar(){const zb2=$('#zbar',el);if(!zb2)return;const on=(room()?.pinned||[]).includes(z.id);zb2.innerHTML=`<span class="zhint2">pinch to zoom in<br>double tap a page to react</span><button class="zbtn ${on?'on':''}" id="zpin" aria-label="Pin to door">📌</button>`;$('#zpin',zb2).onclick=togglePin}
-  async function togglePin(){const rr=room();const p=(rr.pinned||[]).slice();const i=p.indexOf(z.id);if(i>=0){p.splice(i,1);toast('Unpinned from your door')}else{if(p.length>=6)p.shift();p.push(z.id);toast('Pinned to your door 📌')}await W(()=>DB.doc('rooms/'+rr.id).update({pinned:p}));bar()}
+  const need=Math.min(4,N);let picking=false,sel=[];
+  const myPin=()=>(room()?.pinned||[]).map(pinOf).find(p=>p.z===z.id);
+  function bar(){const zb2=$('#zbar',el);if(!zb2)return;zv.classList.toggle('picking',picking);
+    pns.forEach((pn,i)=>{const k=sel.indexOf(i);pn.classList.toggle('picked',picking&&k>=0);let bd=$('.badge',pn);if(picking&&k>=0){if(!bd){bd=document.createElement('span');bd.className='badge';pn.append(bd)}bd.textContent=k+1}else bd&&bd.remove()});
+    if(picking){zb2.innerHTML=`<div class="pkprev" aria-label="Door preview">${[0,1,2,3].map(k=>`<div class="mini">${sel[k]!=null?pageHTML(pages[sel[k]]):''}</div>`).join('')}</div><span class="zhint2" style="font-size:16px">tap ${need} page${need>1?'s':''} for your door<br>${sel.length} / ${need} chosen</span><button class="zbtn" id="pkx" aria-label="Cancel">✕</button><button class="zbtn ${sel.length===need?'on':''}" id="pkok" ${sel.length===need?'':'disabled style="opacity:.45"'}>Pin</button>`;
+      $('#pkx',zb2).onclick=()=>{picking=false;sel=[];bar()};$('#pkok',zb2).onclick=savePin;return}
+    zb2.innerHTML=`<span class="zhint2">pinch to zoom in<br>double tap a page to react</span><button class="zbtn ${myPin()?'on':''}" id="zpin" aria-label="Pin to door">📌</button>`;$('#zpin',zb2).onclick=pinMenu}
+  function startPick(pre){picking=true;sel=(pre||[]).filter(i=>i<N).slice(0,need);fitAll();bar();toast(`Choose ${need} page${need>1?'s':''} for the square frame on your door`,2600)}
+  function pinMenu(){const mp=myPin();if(!mp)return startPick([]);sheet(`<h3>Pinned to your door</h3><div class="row" style="flex-direction:column;align-items:stretch;gap:10px"><button class="btn" id="chg">Choose different pages</button><button class="danger" id="un">Unpin from the door</button><button class="ghost" id="cx">Cancel</button></div>`,b=>{$('#cx',b).onclick=closeSheet;$('#chg',b).onclick=()=>{closeSheet();startPick(mp.pg)};$('#un',b).onclick=async()=>{closeSheet();const rr=room();const p=(rr.pinned||[]).map(pinOf).filter(x=>x.z!==z.id);await W(()=>DB.doc('rooms/'+rr.id).update({pinned:p}));toast('Unpinned from your door');bar()}})}
+  async function savePin(){if(sel.length!==need)return;const rr=room();let p=(rr.pinned||[]).map(pinOf).filter(x=>x.z!==z.id);p.push({z:z.id,pg:sel.slice()});if(p.length>3)p=p.slice(-3);picking=false;sel=[];
+    try{await W(()=>DB.doc('rooms/'+rr.id).update({pinned:p}));toast('Pinned to your door 📌')}catch(e){}bar()}
   zineRedraw=()=>{pns.forEach((pn,i)=>{const rx=RX.filter(x=>x.cap===z.id&&x.page===i);$('.rxl',pn).innerHTML=rx.filter(x=>x.e).map(x=>`<span class="rx" style="left:${Math.max(6,Math.min(94,+x.x||50))}%;top:${Math.max(4,Math.min(96,+x.y||50))}%">${esc(x.e)}</span>`).join('')+`<div class="cms">${rx.filter(x=>x.text).slice(-3).map(x=>`<div class="cmz">${esc(x.text)}<small>${esc(dn(x.by))}</small></div>`).join('')}</div>`});bar()};
   zineRedraw();apply(false);
   pns.forEach((p,i)=>{const d=dir(i);if(!d){p.animate([{transform:'scale(.5)',opacity:0},{transform:'none',opacity:1}],{duration:380,easing:'cubic-bezier(.2,.8,.3,1)',fill:'backwards'});return}
@@ -919,7 +969,8 @@ VIEWS.zine=(el,capId,from)=>{const z=CAPS_ALL.find(c=>c.id===capId);const r=room
   zv.onpointerup=zv.onpointercancel=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;
     if(pts.size===0){const s0=start;start=null;
       if(s0&&!s0.moved&&Date.now()-s0.t<350&&e.type==='pointerup'){const b=toBoard(s0.p),i=panelAt(b),now=Date.now();
-        if(i>=0){if(lastTap.i===i&&now-lastTap.t<380){const P=pos(i);react(z,i,(b.x-P.x)/cw*100,(b.y-P.y)/ch*100);lastTap={t:0,i:-1}}else lastTap={t:now,i}}}
+        if(i>=0&&picking){const k=sel.indexOf(i);if(k>=0)sel.splice(k,1);else if(sel.length<need)sel.push(i);else toast(`You've chosen ${need} — tap one to swap it out`);bar()}
+        else if(i>=0){if(lastTap.i===i&&now-lastTap.t<380){const P=pos(i);react(z,i,(b.x-P.x)/cw*100,(b.y-P.y)/ch*100);lastTap={t:0,i:-1}}else lastTap={t:now,i}}}
       else{if(st.s<1.03)fitAll();else{clamp();apply(true)}}}};
   zv.onwheel=e=>{e.preventDefault();const p=local(e),k=Math.exp(-e.deltaY*.0025),s=Math.max(1,Math.min(7,st.s*k));const ox=(p.x-st.tx)/st.s,oy=(p.y-TOP-st.ty)/st.s;st.s=s;st.tx=p.x-ox*s;st.ty=p.y-TOP-oy*s;if(s<1.03)fitAll();else{clamp();apply(false)}};
   $('.back',el).onclick=()=>{seen.zine=1;saveSeen();if(from==='doors')show('doors');else if(from==='gacha'){show('gacha');toast(`"${z.title}" is on your shelf now`)}else show('shelf')};
@@ -1049,7 +1100,7 @@ async function dropAnim(img){const p=document.createElement('img');p.src=img;p.s
 $('#dev').onclick=async e=>{const k=e.target.closest('button')?.dataset.dev;if(!k)return;$('#dev').classList.remove('open');
   if(!ME&&k!=='wipe')return toast('Sign in first');const r=room();
   if(k==='time'){if(!r)return toast('Open a room first');const due=CAPS().filter(c=>!openedByMe(c)&&!unlocked(c,r));for(const c of due){try{await DB.doc('capsules/'+c.id).update({openAt:Date.now()-1000})}catch(x){}}toast(due.length?`Unlocked ${due.length} capsule${due.length>1?'s':''} in ${r.name} — visit the gacha machine`:'Nothing locked in this room')}
-  if(k==='ready'){if(!r)return toast('Open a room first');const m={};r.members.filter(x=>x!==ME.id).forEach(x=>m[x]=true);await W(()=>DB.doc('rooms/'+r.id).update({ready:{[capCur(r)]:m}}));toast(`Everyone in ${r.name} is ready except you`)}
+  if(k==='ready'){if(!r)return toast('Open a room first');const m={},vv={};r.members.filter(x=>x!==ME.id).forEach(x=>{m[x]=true;if(typeof votesOf(r)[x]!=='number')vv[x]=noon(Date.now()+(3+Math.floor(Math.random()*20))*D)});await W(()=>DB.doc('rooms/'+r.id).update({ready:{[capCur(r)]:m},...(Object.keys(vv).length?{votes:{[capCur(r)]:vv}}:{})}));toast(`Everyone in ${r.name} is ready except you`)}
   if(k==='hints'){seen={};saveSeen();pendingHints.clear();if(['doors','room','shelf','gacha','capsule'].includes(curScreen))render(curScreen);toast('Hints will show again on each screen')}
   if(k==='out')signOut();
   if(k==='wipe'){if(MODE==='cloud')return;sheet(`<h3>Erase everything on this device?</h3><p class="muted">All test accounts, rooms and canvases saved in this browser will be deleted.</p><div class="row" style="margin-top:16px"><button class="ghost" id="k">Cancel</button><button class="btn" id="d" style="flex:1;background:#e07878;color:#fff">Erase</button></div>`,b=>{$('#k',b).onclick=closeSheet;$('#d',b).onclick=()=>{closeSheet();stopSubs();LOCAL.wipe();['ploop.me','ploop.recent'].forEach(LS.del);ME=null;show('signin')}})}
